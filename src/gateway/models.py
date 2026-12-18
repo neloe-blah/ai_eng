@@ -73,4 +73,5 @@ class PolicyRule(StrictModel):
 class Policy(StrictModel):
     """An ordered list of rules; the first matching rule wins."""
 
-    rules: tuple[PolicyRule, ...] = Field(min_length=1)
+    # strict=False only lets the YAML list become a tuple; each rule stays strict.
+    rules: tuple[PolicyRule, ...] = Field(min_length=1, strict=False)
