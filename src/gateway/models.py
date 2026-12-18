@@ -93,3 +93,17 @@ class Policy(StrictModel):
 
     # strict=False only lets the YAML list become a tuple; each rule stays strict.
     rules: tuple[PolicyRule, ...] = Field(min_length=1, strict=False)
+
+
+TicketStatus = Literal["pending", "executed", "rejected"]
+
+
+class ApprovalTicket(StrictModel):
+    """A payment waiting for (or settled by) a staff decision."""
+
+    ticket_id: str
+    customer_id: str
+    from_account_id: str
+    payee_id: str
+    amount_cents: int = Field(gt=0)
+    status: TicketStatus = "pending"
