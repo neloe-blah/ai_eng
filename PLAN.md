@@ -68,14 +68,17 @@ Build a plain-Python gateway (`validate → decide → audit → act → wrap un
   - Note: `tools.py` holds the two functions plus strict arg models (`AccountSummaryArgs` takes nothing, so any `customer_id` is refused; `InitiatePaymentArgs` checks `P-\d+` and positive cents). `Gateway.call_tool` validates (unknown tool, bad args, unowned account → deny), decides, audits every call *before* acting (write failure → fixed refusal), then runs the tool, opens a ticket, or refuses; only a successful summary sets the session flag. Every result is `{status, notice, untrusted_data}` with fixed notices.
   - Tested: all 9 agent rules (+ audit-failure refusal) and the 3 scenarios (13 tests, 26 total).
   - Gaps: a failing ticket write after the audit entry raises instead of returning a fixed refusal; denied calls log the raw arguments the agent sent.
-- [ ] **Phase 5: Staff CLI**
+- [x] **Phase 5: Staff CLI**
   - Goal: list, approve, reject, verify from the command line.
   - Tasks: argparse CLI; approve marks executed (no balance change); approve/reject audited; verify prints result + exit code.
   - Tests: approve marks executed and audits; reject marks rejected; verify fails on tampered log.
   - Commits: "add staff CLI for approvals", "add audit verify command".
+  - Note: `cli.py` (argparse, installed by `uv sync` as the `bank-staff` console script) with `--audit-log`/`--approvals-file` defaulting to the same env vars as the server. `approve`/`reject` first check the ticket is pending, then audit (`source: staff_cli`; write failure leaves it pending), then set executed/rejected; `verify` prints the result and exits 0/1.
+  - Tested: approve marks executed and writes a chained audit entry; reject marks rejected and a settled ticket can't be re-approved; verify passes a clean log and fails at line 2 after line 1 is edited (3 tests, 29 total).
+  - Gaps: the check→audit→set sequence isn't locked against a concurrent CLI run (same out-of-scope concurrency gap as Phase 3).
 - [ ] **Phase 6: MCP server**
   - Goal: thin stdio server Claude can connect to.
-  - Tasks: register 2 tools mapped to gateway; fail fast on missing `BANK_CUSTOMER_ID` or bad policy; README snippet for Claude config.
+  - Tasks: register 2 tools mapped to gateway; fail fast on missing `BANK_CUSTOMER_ID` or bad policy; move the default audit/approvals paths out of `cli.py` into one shared place (e.g. `config.py`) used by both server and CLI, so they never point at different files; README snippet for Claude config, plus staff usage (`uv run bank-staff list` / `approve T-0001`, same env vars).
   - Tests: server starts; lists 2 tools; answers one call; refuses to start with bad policy.
   - Commits: "add MCP stdio server", "add MCP smoke tests", "document running the server".
 
