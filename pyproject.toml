@@ -11,6 +11,7 @@ dependencies = [
 
 [project.scripts]
 bank-staff = "gateway.cli:main"
+bank-mcp = "gateway.server:main"
 
 [build-system]
 requires = ["uv_build>=0.13.8,<0.14.0"]
