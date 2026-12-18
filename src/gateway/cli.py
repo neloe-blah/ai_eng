@@ -1,16 +1,12 @@
 """Staff CLI: list, approve and reject payment tickets; verify the audit log."""
 
 import argparse
-import os
 import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from gateway import approvals, audit
+from gateway import approvals, audit, config
 from gateway.models import TicketStatus
-
-DEFAULT_AUDIT_LOG = "var/audit.jsonl"
-DEFAULT_APPROVALS_FILE = "var/approvals.json"
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -18,12 +14,12 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--audit-log",
         type=Path,
-        default=Path(os.environ.get("BANK_AUDIT_LOG", DEFAULT_AUDIT_LOG)),
+        default=config.audit_log_path(),
     )
     parser.add_argument(
         "--approvals-file",
         type=Path,
-        default=Path(os.environ.get("BANK_APPROVALS_FILE", DEFAULT_APPROVALS_FILE)),
+        default=config.approvals_path(),
     )
     commands = parser.add_subparsers(dest="command", required=True)
     list_command = commands.add_parser("list", help="show tickets")
