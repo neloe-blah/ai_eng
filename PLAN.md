@@ -78,7 +78,7 @@ Build a plain-Python gateway (`validate → decide → audit → act → wrap un
   - Gaps: the check→audit→set sequence isn't locked against a concurrent CLI run (same out-of-scope concurrency gap as Phase 3).
 - [ ] **Phase 6: MCP server**
   - Goal: thin stdio server Claude can connect to.
-  - Tasks: register 2 tools mapped to gateway; fail fast on missing `BANK_CUSTOMER_ID` or bad policy; README snippet for Claude config.
+  - Tasks: register 2 tools mapped to gateway; fail fast on missing `BANK_CUSTOMER_ID` or bad policy; move the default audit/approvals paths out of `cli.py` into one shared place (e.g. `config.py`) used by both server and CLI, so they never point at different files; README snippet for Claude config, plus staff usage (`uv run bank-staff list` / `approve T-0001`, same env vars).
   - Tests: server starts; lists 2 tools; answers one call; refuses to start with bad policy.
   - Commits: "add MCP stdio server", "add MCP smoke tests", "document running the server".
 
