@@ -43,11 +43,14 @@ Build a plain-Python gateway (`validate → decide → audit → act → wrap un
   - Note: uv package (src layout, py3.12), ruff + pytest config; `bank.json` uses flat lists with owner ids and 4 injected descriptions (incl. a cross-customer one and a fake `</untrusted_data>` tag). Strict, frozen Pydantic models (no float→int coercion); `customer_view` filters by owner.
   - Tested: unknown customer raises `UnknownCustomerError`; C-001's view has none of C-002's accounts, payees or transactions (2 tests).
   - Gaps: tool-arg, policy, approval and result models are deferred to the phases that use them; `var/` was already in the stock `.gitignore`.
-- [ ] **Phase 2: Policy engine**
+- [x] **Phase 2: Policy engine**
   - Goal: strict policy loading and first-match decisions.
   - Tasks: rule model (tool, after_reading_summary, payee_saved, max_amount_cents, decision); load + validate; `decide()`; default deny.
   - Tests: unknown key fails load; bad decision value fails load; read-summary rule beats saved-payee allow; $1,000 exactly allowed, $1,000.01 needs approval; unmatched call denied.
   - Commits: "add policy rule model and strict loader", "add first-match policy evaluation", "add policy.yaml".
+  - Note: `PolicyRule`/`Policy` in models.py (strict; `tool` and `decision` are Literals, so a misspelt tool name also fails load); `load_policy` wraps every load error in `PolicyError`; `decide()` treats an omitted condition as "any" and returns `deny` when nothing matches. `policy.yaml` was committed before evaluation so the tests use the real file; an extra fix commit lets the YAML list load into the strict `rules` tuple.
+  - Tested: unknown key and bad decision fail load (checked by field name); read-summary rule beats saved-payee allow; 100,000 cents allowed, 100,001 needs approval; unmatched call and unknown tool denied (6 tests, 8 total).
+  - Gaps: rules with conditions that can never apply (e.g. `max_amount_cents` on `account_summary`) load fine and simply never match; no balance checks.
 - [ ] **Phase 3: Audit log + approvals store**
   - Goal: tamper-evident log and shared approval state.
   - Tasks: sha256 of previous line, fixed genesis hash; `append`, `verify`; approvals JSON create/list/set status.
