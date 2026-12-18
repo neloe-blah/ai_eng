@@ -1,4 +1,4 @@
-"""Staff CLI: list, approve and reject payment tickets."""
+"""Staff CLI: list, approve and reject payment tickets; verify the audit log."""
 
 import argparse
 import os
@@ -31,6 +31,7 @@ def _build_parser() -> argparse.ArgumentParser:
     for name in ("approve", "reject"):
         settle_command = commands.add_parser(name, help=f"{name} a pending ticket")
         settle_command.add_argument("ticket_id")
+    commands.add_parser("verify", help="check the audit log hash chain")
     return parser
 
 
@@ -66,10 +67,21 @@ def _settle(audit_log_path: Path, approvals_path: Path, ticket_id: str, action: 
     return 0
 
 
+def _verify(audit_log_path: Path) -> int:
+    result = audit.verify(audit_log_path)
+    if result.ok:
+        print(f"ok: {result.entries_checked} entries verified")
+        return 0
+    print(f"FAILED at line {result.first_bad_line}: {result.reason}", file=sys.stderr)
+    return 1
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
     if args.command == "list":
         return _list(args.approvals_file, args.all)
+    if args.command == "verify":
+        return _verify(args.audit_log)
     return _settle(args.audit_log, args.approvals_file, args.ticket_id, args.command)
 
 
