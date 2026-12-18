@@ -1,8 +1,9 @@
 """Pydantic models shared across the gateway."""
 
 from datetime import date
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class StrictModel(BaseModel):
@@ -53,3 +54,42 @@ class CustomerView(StrictModel):
     accounts: tuple[Account, ...]
     saved_payees: tuple[SavedPayee, ...]
     transactions: tuple[Transaction, ...]
+
+
+ToolName = Literal["account_summary", "initiate_payment"]
+Decision = Literal["allow", "deny", "require_approval"]
+
+# Conditions each tool's calls can be matched on; others would never match.
+CONDITIONS_BY_TOOL: dict[str, frozenset[str]] = {
+    "account_summary": frozenset({"after_reading_summary"}),
+    "initiate_payment": frozenset({"after_reading_summary", "payee_saved", "max_amount_cents"}),
+}
+
+
+class PolicyRule(StrictModel):
+    """One policy rule. A condition left out (None) matches any value."""
+
+    tool: ToolName
+    after_reading_summary: bool | None = None
+    payee_saved: bool | None = None
+    max_amount_cents: int | None = Field(default=None, gt=0)
+    decision: Decision
+
+    @model_validator(mode="after")
+    def _conditions_apply_to_tool(self) -> "PolicyRule":
+        set_conditions = {
+            name
+            for name in ("after_reading_summary", "payee_saved", "max_amount_cents")
+            if getattr(self, name) is not None
+        }
+        unsupported = set_conditions - CONDITIONS_BY_TOOL.get(self.tool, frozenset())
+        if unsupported:
+            raise ValueError(f"{self.tool} rules cannot use: {', '.join(sorted(unsupported))}")
+        return self
+
+
+class Policy(StrictModel):
+    """An ordered list of rules; the first matching rule wins."""
+
+    # strict=False only lets the YAML list become a tuple; each rule stays strict.
+    rules: tuple[PolicyRule, ...] = Field(min_length=1, strict=False)
