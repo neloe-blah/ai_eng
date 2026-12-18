@@ -76,11 +76,14 @@ Build a plain-Python gateway (`validate → decide → audit → act → wrap un
   - Note: `cli.py` (argparse, installed by `uv sync` as the `bank-staff` console script) with `--audit-log`/`--approvals-file` defaulting to the same env vars as the server. `approve`/`reject` first check the ticket is pending, then audit (`source: staff_cli`; write failure leaves it pending), then set executed/rejected; `verify` prints the result and exits 0/1.
   - Tested: approve marks executed and writes a chained audit entry; reject marks rejected and a settled ticket can't be re-approved; verify passes a clean log and fails at line 2 after line 1 is edited (3 tests, 29 total).
   - Gaps: the check→audit→set sequence isn't locked against a concurrent CLI run (same out-of-scope concurrency gap as Phase 3).
-- [ ] **Phase 6: MCP server**
+- [x] **Phase 6: MCP server**
   - Goal: thin stdio server Claude can connect to.
   - Tasks: register 2 tools mapped to gateway; fail fast on missing `BANK_CUSTOMER_ID` or bad policy; move the default audit/approvals paths out of `cli.py` into one shared place (e.g. `config.py`) used by both server and CLI, so they never point at different files; README snippet for Claude config, plus staff usage (`uv run bank-staff list` / `approve T-0001`, same env vars).
   - Tests: server starts; lists 2 tools; answers one call; refuses to start with bad policy.
   - Commits: "add MCP stdio server", "add MCP smoke tests", "document running the server".
+  - Note: `server.py` uses the SDK's low-level `Server` (mcp 2.x) so raw arguments reach `Gateway.call_tool` unchanged. Input schemas come from the gateway's arg models, and results are returned as JSON text plus `structured_content`. `main()` exits 1 if `BANK_CUSTOMER_ID` is missing or unknown or the policy is bad; it is installed as the `bank-mcp` script. `config.py` now holds the env-var paths, anchored to the project root, for both server and CLI. README covers the Claude config and the staff CLI.
+  - Tested: a real stdio subprocess starts, lists both tools and answers `account_summary` (audit log written); a bad policy and a missing customer id each make `main()` return 1 (3 tests, 32 total). Also checked by hand: `uv run --directory <repo> bank-mcp` from another folder.
+  - Gaps: tool-call errors are not flagged with `is_error` (a denial is a normal result with `status: denied`); the bad-policy test calls `main()` in-process because the policy path isn't configurable from outside, by design.
 
 ## 6. Final acceptance criterion
 `uv run pytest` passes (≤50 tests, fast, deterministic, no LLM), ruff is clean, production code is under ~1,000 lines, and Claude can connect over stdio, list both tools, read a summary, and have a later payment turned into an approval ticket that only the staff CLI can approve.
