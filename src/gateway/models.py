@@ -107,3 +107,15 @@ class ApprovalTicket(StrictModel):
     payee_id: str
     amount_cents: int = Field(gt=0)
     status: TicketStatus = "pending"
+
+
+class AccountSummaryArgs(StrictModel):
+    """account_summary takes no arguments (and never a customer id)."""
+
+
+class InitiatePaymentArgs(StrictModel):
+    """Arguments for initiate_payment; ownership is checked by the gateway."""
+
+    from_account_id: str
+    payee_id: str = Field(pattern=r"^P-\d+$")
+    amount_cents: int = Field(gt=0)

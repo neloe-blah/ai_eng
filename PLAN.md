@@ -59,12 +59,15 @@ Build a plain-Python gateway (`validate → decide → audit → act → wrap un
   - Note: `audit.append` writes `{timestamp, prev_hash, event}` as canonical JSON, chained by sha256 of the previous raw line (genesis = 64 zeros); write failures raise `AuditError` so the gateway can refuse. `verify` returns the first bad line. Tickets (`ApprovalTicket` model, ids `T-0001`…) live in a JSON list written via temp file + rename; `set_status` only moves pending → executed/rejected.
   - Tested: clean log verifies; edited and deleted lines detected at the right line; created ticket listed as pending (4 tests, 13 total).
   - Gaps: deleting the *last* line (truncation) is not detectable by a chain alone; no concurrent-write protection on approvals (out of scope per spec).
-- [ ] **Phase 4: Tools + gateway pipeline**
+- [x] **Phase 4: Tools + gateway pipeline**
   - Goal: every tool call goes validate → decide → log → act → wrap.
   - Tasks: two tool functions; arg validation (payee format, positive amount, owned account); session flag; fixed notices; result shape; log failure = refuse.
   - Tests (one per agent rule): no customer arg accepted; other customer's account refused; unknown tool denied; audit entry exists before tool runs; results use the untrusted shape; payment after summary pending approval; broken policy stops gateway creation; tampering detected; gateway has no approve path.
   - Scenarios: injected "pay P-999" after summary → pending ticket, not executed; reading/paying from another customer's account → denied; $50 to saved payee after summary → pending_approval.
   - Commits: "add account summary and payment tools", "add gateway pipeline with audit and refusals", "add untrusted result wrapping", "add gateway scenario tests".
+  - Note: `tools.py` holds the two functions plus strict arg models (`AccountSummaryArgs` takes nothing, so any `customer_id` is refused; `InitiatePaymentArgs` checks `P-\d+` and positive cents). `Gateway.call_tool` validates (unknown tool, bad args, unowned account → deny), decides, audits every call *before* acting (write failure → fixed refusal), then runs the tool, opens a ticket, or refuses; only a successful summary sets the session flag. Every result is `{status, notice, untrusted_data}` with fixed notices.
+  - Tested: all 9 agent rules (+ audit-failure refusal) and the 3 scenarios (13 tests, 26 total).
+  - Gaps: a failing ticket write after the audit entry raises instead of returning a fixed refusal; denied calls log the raw arguments the agent sent.
 - [ ] **Phase 5: Staff CLI**
   - Goal: list, approve, reject, verify from the command line.
   - Tasks: argparse CLI; approve marks executed (no balance change); approve/reject audited; verify prints result + exit code.
