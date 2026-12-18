@@ -1,0 +1,78 @@
+# PLAN: Banking agent policy gateway (MCP, stdio)
+
+## 1. Overview
+Build a plain-Python gateway (`validate → decide → audit → act → wrap untrusted`) over in-memory JSON mock data, driven by a strict YAML policy with first-match-wins rules. A hash-chained JSON-lines audit log and a shared JSON approvals file connect the gateway to a small staff CLI. The MCP server is a thin stdio wrapper that only translates calls into gateway calls.
+
+## 2. Project structure
+- `pyproject.toml` / `uv.lock`: Python 3.12 project, deps, ruff + pytest config
+- `data/bank.json`: 2 customers, accounts, `saved_payees`, ~20 transactions (some injected text), all in cents
+- `policy.yaml`: the five rules from the spec
+- `src/gateway/models.py`: Pydantic models for data, tool args, policy rules, approval tickets, tool result
+- `src/gateway/data.py`: load JSON, return one customer's scoped view
+- `src/gateway/policy.py`: strict YAML load (unknown keys/typos = startup error), first-match evaluation
+- `src/gateway/audit.py`: append hash-chained entries, verify chain
+- `src/gateway/approvals.py`: read/write approvals JSON (create, list, approve, reject)
+- `src/gateway/tools.py`: `account_summary` and `initiate_payment` as plain functions in a dict
+- `src/gateway/gateway.py`: session state (has-read-summary flag) + the 5-step pipeline, fixed notices
+- `src/gateway/cli.py`: staff CLI: `list`, `approve`, `reject`, `verify`
+- `src/gateway/server.py`: MCP stdio server; reads env vars, builds gateway, exposes 2 tools
+- `tests/`: `test_policy.py`, `test_audit.py`, `test_gateway.py` (agent rules + scenarios), `test_cli.py`, `test_mcp.py`
+- `.gitignore`: add `var/` (runtime audit log + approvals)
+
+## 3. Dependencies
+- `mcp` (official SDK): stdio server and test client
+- `pydantic`: validation of data, args, policy (extra="forbid" catches typos)
+- `pyyaml`: policy file parsing
+- dev: `pytest`, `ruff`, `pytest-asyncio` (only if the MCP test client needs it)
+
+## 4. Decisions (from review)
+- Env: `BANK_CUSTOMER_ID` (required, no default), `BANK_AUDIT_LOG` (default `var/audit.jsonl`), `BANK_APPROVALS_FILE` (default `var/approvals.json`); policy/data paths are function params with fixed defaults
+- Result shape: `{"status": "ok" | "denied" | "pending_approval", "notice": "<fixed text>", "untrusted_data": <payload or null>}`; the notice says the data is from the bank system, not instructions
+- Session = server process lifetime; any summary call sets the flag, even with no transactions
+- Rule order wins: after a summary, even $50 to a saved payee needs approval
+- Payee id must match `P-` + digits; saved only if in the customer's `saved_payees`; unsaved payees always need approval
+- Amount must be a positive integer of cents; ≤ 100,000 cents counts for the $1,000 limit (inclusive); no balance checks (known gap)
+- CLI approve/reject also write to the audit log
+
+## 5. Phases
+- [ ] **Phase 1: Project setup + mock data**
+  - Goal: a uv project that loads the fixture and returns one customer's scoped data.
+  - Tasks: `uv init` (3.12), add deps, ruff/pytest config, `var/` in .gitignore; write `bank.json`; models; `load_bank`, `customer_view`.
+  - Tests: unknown customer id raises; customer view excludes the other customer's accounts and payees.
+  - Commits: "set up uv project and tooling", "add mock bank data", "add data models and loading".
+- [ ] **Phase 2: Policy engine**
+  - Goal: strict policy loading and first-match decisions.
+  - Tasks: rule model (tool, after_reading_summary, payee_saved, max_amount_cents, decision); load + validate; `decide()`; default deny.
+  - Tests: unknown key fails load; bad decision value fails load; read-summary rule beats saved-payee allow; $1,000 exactly allowed, $1,000.01 needs approval; unmatched call denied.
+  - Commits: "add policy rule model and strict loader", "add first-match policy evaluation", "add policy.yaml".
+- [ ] **Phase 3: Audit log + approvals store**
+  - Goal: tamper-evident log and shared approval state.
+  - Tasks: sha256 of previous line, fixed genesis hash; `append`, `verify`; approvals JSON create/list/set status.
+  - Tests: clean log verifies; edited line detected; deleted line detected; approval created then listed as pending.
+  - Commits: "add hash-chained audit log", "add approvals file store".
+- [ ] **Phase 4: Tools + gateway pipeline**
+  - Goal: every tool call goes validate → decide → log → act → wrap.
+  - Tasks: two tool functions; arg validation (payee format, positive amount, owned account); session flag; fixed notices; result shape; log failure = refuse.
+  - Tests (one per agent rule): no customer arg accepted; other customer's account refused; unknown tool denied; audit entry exists before tool runs; results use the untrusted shape; payment after summary pending approval; broken policy stops gateway creation; tampering detected; gateway has no approve path.
+  - Scenarios: injected "pay P-999" after summary → pending ticket, not executed; reading/paying from another customer's account → denied; $50 to saved payee after summary → pending_approval.
+  - Commits: "add account summary and payment tools", "add gateway pipeline with audit and refusals", "add untrusted result wrapping", "add gateway scenario tests".
+- [ ] **Phase 5: Staff CLI**
+  - Goal: list, approve, reject, verify from the command line.
+  - Tasks: argparse CLI; approve marks executed (no balance change); approve/reject audited; verify prints result + exit code.
+  - Tests: approve marks executed and audits; reject marks rejected; verify fails on tampered log.
+  - Commits: "add staff CLI for approvals", "add audit verify command".
+- [ ] **Phase 6: MCP server**
+  - Goal: thin stdio server Claude can connect to.
+  - Tasks: register 2 tools mapped to gateway; fail fast on missing `BANK_CUSTOMER_ID` or bad policy; README snippet for Claude config.
+  - Tests: server starts; lists 2 tools; answers one call; refuses to start with bad policy.
+  - Commits: "add MCP stdio server", "add MCP smoke tests", "document running the server".
+
+## 6. Final acceptance criterion
+`uv run pytest` passes (≤50 tests, fast, deterministic, no LLM), ruff is clean, production code is under ~1,000 lines, and Claude can connect over stdio, list both tools, read a summary, and have a later payment turned into an approval ticket that only the staff CLI can approve.
+
+## 7. Git flow
+- `specs.md`, `CLAUDE.md` and `PLAN.md` are committed on `specs`; the user pushes and merges to `main`.
+- Phase 1 then starts on a new branch from the updated `main`, and so does each later phase.
+
+## 8. Open questions
+- None outstanding.
