@@ -1,8 +1,9 @@
 """Pydantic models shared across the gateway."""
 
 from datetime import date
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class StrictModel(BaseModel):
@@ -53,3 +54,23 @@ class CustomerView(StrictModel):
     accounts: tuple[Account, ...]
     saved_payees: tuple[SavedPayee, ...]
     transactions: tuple[Transaction, ...]
+
+
+ToolName = Literal["account_summary", "initiate_payment"]
+Decision = Literal["allow", "deny", "require_approval"]
+
+
+class PolicyRule(StrictModel):
+    """One policy rule. A condition left out (None) matches any value."""
+
+    tool: ToolName
+    after_reading_summary: bool | None = None
+    payee_saved: bool | None = None
+    max_amount_cents: int | None = Field(default=None, gt=0)
+    decision: Decision
+
+
+class Policy(StrictModel):
+    """An ordered list of rules; the first matching rule wins."""
+
+    rules: tuple[PolicyRule, ...] = Field(min_length=1)
