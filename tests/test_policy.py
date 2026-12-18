@@ -29,6 +29,15 @@ def test_bad_decision_value_fails_load(tmp_path):
         load_policy(policy_path)
 
 
+def test_condition_unsupported_by_tool_fails_load(tmp_path):
+    policy_path = write_policy(
+        tmp_path,
+        "rules:\n  - tool: account_summary\n    max_amount_cents: 100\n    decision: allow\n",
+    )
+    with pytest.raises(PolicyError, match="max_amount_cents"):
+        load_policy(policy_path)
+
+
 def test_read_summary_rule_beats_saved_payee_allow():
     decision = decide(
         load_policy(),
