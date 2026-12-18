@@ -51,11 +51,14 @@ Build a plain-Python gateway (`validate → decide → audit → act → wrap un
   - Note: `PolicyRule`/`Policy` in models.py (strict; `tool` and `decision` are Literals, so a misspelt tool name also fails load); `load_policy` wraps every load error in `PolicyError`; `decide()` treats an omitted condition as "any" and returns `deny` when nothing matches. `policy.yaml` was committed before evaluation so the tests use the real file; an extra fix commit lets the YAML list load into the strict `rules` tuple.
   - Tested: unknown key and bad decision fail load (checked by field name); read-summary rule beats saved-payee allow; 100,000 cents allowed, 100,001 needs approval; unmatched call and unknown tool denied (6 tests, 8 total).
   - Gaps: no balance checks. (Closed: a rule using a condition its tool can't match, e.g. `max_amount_cents` on `account_summary`, now fails load via a per-tool table; +1 test.)
-- [ ] **Phase 3: Audit log + approvals store**
+- [x] **Phase 3: Audit log + approvals store**
   - Goal: tamper-evident log and shared approval state.
   - Tasks: sha256 of previous line, fixed genesis hash; `append`, `verify`; approvals JSON create/list/set status.
   - Tests: clean log verifies; edited line detected; deleted line detected; approval created then listed as pending.
   - Commits: "add hash-chained audit log", "add approvals file store".
+  - Note: `audit.append` writes `{timestamp, prev_hash, event}` as canonical JSON, chained by sha256 of the previous raw line (genesis = 64 zeros); write failures raise `AuditError` so the gateway can refuse. `verify` returns the first bad line. Tickets (`ApprovalTicket` model, ids `T-0001`…) live in a JSON list written via temp file + rename; `set_status` only moves pending → executed/rejected.
+  - Tested: clean log verifies; edited and deleted lines detected at the right line; created ticket listed as pending (4 tests, 13 total).
+  - Gaps: deleting the *last* line (truncation) is not detectable by a chain alone; no concurrent-write protection on approvals (out of scope per spec).
 - [ ] **Phase 4: Tools + gateway pipeline**
   - Goal: every tool call goes validate → decide → log → act → wrap.
   - Tasks: two tool functions; arg validation (payee format, positive amount, owned account); session flag; fixed notices; result shape; log failure = refuse.
