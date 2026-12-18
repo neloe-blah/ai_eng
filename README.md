@@ -55,3 +55,15 @@ uv run bank-staff approve T-0001  # mark executed; audited
 uv run bank-staff reject T-0001   # mark rejected; audited
 uv run bank-staff verify          # check the audit log hash chain (exit 1 if tampered)
 ```
+
+## Known limitations
+
+A local demo with mock data, built in a short dev cycle:
+
+- **Mock money:** approving a ticket marks it `executed`, but no money moves, balances never change, and payments aren't checked against the balance.
+- **No real auth:** the customer is set by `BANK_CUSTOMER_ID`, one per server process.
+- **Session resets on restart:** restarting the server clears the "has read the summary" flag.
+- **Approvals file:** no locking or retry protection; the agent can't check a ticket's status.
+- **Audit log:** catches edited or deleted lines, but not lines cut off the end. With no secret key, anyone who can write the file can rebuild a valid chain.
+- **Injection:** defended by untrusted-data labels and fixed policy rules only; nothing detects injected text.
+- **Errors:** denials are normal results, not MCP errors, and a failed ticket write raises an error instead of returning a refusal.
