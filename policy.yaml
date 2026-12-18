@@ -1,0 +1,19 @@
+# Checked top to bottom; the first matching rule wins.
+# Anything that matches no rule is denied.
+rules:
+  - tool: account_summary
+    decision: allow
+
+  # Once transaction text has been read, a human approves every payment.
+  - tool: initiate_payment
+    after_reading_summary: true
+    decision: require_approval
+
+  # $1,000.00 or less to a saved payee.
+  - tool: initiate_payment
+    payee_saved: true
+    max_amount_cents: 100000
+    decision: allow
+
+  - tool: initiate_payment
+    decision: require_approval
